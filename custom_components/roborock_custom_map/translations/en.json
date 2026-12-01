@@ -17,9 +17,19 @@
           "map": "Map"
         }
       },
+      "outline": {
+        "title": "Room outline mode",
+        "data": {
+          "room_outline_mode": "Outline detail"
+        },
+        "data_description": {
+          "room_outline_mode": "Precise uses a simplified architectural contour. Square uses one bounding rectangle per room."
+        }
+      },
       "map_menu": {
-        "title": "Custom Floor Plan",
+        "title": "Map settings",
         "menu_options": {
+          "outline": "Room outline mode",
           "tune": "Adjust Custom Floor Plan",
           "upload": "Replace Custom Floor Plan",
           "remove_confirm": "Remove Custom Floor Plan"
@@ -72,8 +82,23 @@
       "write_failed": "The floor plan could not be saved. Check the Home Assistant logs."
     }
   },
+  "selector": {
+    "room_outline_mode": {
+      "options": {
+        "precise": "Precise",
+        "square": "Square (bounding box)"
+      }
+    }
+  },
   "entity": {
     "select": {
+      "room_outline_mode": {
+        "name": "Room outline",
+        "state": {
+          "precise": "Precise",
+          "square": "Square"
+        }
+      },
       "rotation": {
         "name": "Map rotation",
         "state": {

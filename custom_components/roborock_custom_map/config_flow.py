@@ -38,18 +38,23 @@ from .const import (
     CONF_MAP_ROTATION,
     CONF_OFFSET_X,
     CONF_OFFSET_Y,
+    CONF_ROOM_OUTLINE_MODE,
+    CONF_ROOM_OUTLINE_MODES,
     CONF_SCALE_X,
     CONF_SCALE_Y,
+    DEFAULT_ROOM_OUTLINE_MODE,
     DOMAIN,
     MAP_ROTATION_OPTIONS,
     MAX_SCALE,
     MIN_SCALE,
+    ROOM_OUTLINE_MODE_OPTIONS,
     get_map_rotation,
     map_key,
     map_unique_id,
     override_scales,
     set_map_rotation,
     signal_map_refresh,
+    signal_set_room_outline_mode,
     signal_set_rotation,
 )
 from .preview import (
@@ -100,6 +105,13 @@ ROTATION_SELECTOR = SelectSelector(
             SelectOptionDict(value=str(deg), label=f"{deg}°")
             for deg in MAP_ROTATION_OPTIONS
         ],
+    )
+)
+ROOM_OUTLINE_MODE_SELECTOR = SelectSelector(
+    SelectSelectorConfig(
+        mode=SelectSelectorMode.DROPDOWN,
+        translation_key=CONF_ROOM_OUTLINE_MODE,
+        options=list(ROOM_OUTLINE_MODE_OPTIONS),
     )
 )
 
@@ -229,18 +241,49 @@ class OptionsFlowHandler(OptionsFlow):
     async def async_step_map(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Route to upload or the manage menu depending on stored state."""
-        if self._current_override() is not None:
-            return await self.async_step_map_menu()
-        return await self.async_step_upload()
+        """Show the settings available for the selected map."""
+        return await self.async_step_map_menu()
 
     async def async_step_map_menu(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Manage an existing override."""
-        return self.async_show_menu(
-            step_id="map_menu",
-            menu_options=["tune", "upload", "remove_confirm"],
+        """Show room outline and custom floor-plan actions."""
+        menu_options = ["outline", "upload"]
+        if self._current_override() is not None:
+            menu_options = ["outline", "tune", "upload", "remove_confirm"]
+        return self.async_show_menu(step_id="map_menu", menu_options=menu_options)
+
+    async def async_step_outline(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose and save the room outline detail for this map."""
+        if user_input is not None:
+            options = dict(self.config_entry.options)
+            modes = dict(options.get(CONF_ROOM_OUTLINE_MODES, {}))
+            mode = user_input[CONF_ROOM_OUTLINE_MODE]
+            modes[self._choice.rotation_key] = mode
+            options[CONF_ROOM_OUTLINE_MODES] = modes
+            async_dispatcher_send(
+                self.hass,
+                signal_set_room_outline_mode(
+                    self.config_entry.entry_id, self._choice.rotation_key
+                ),
+                mode,
+            )
+            return self.async_create_entry(data=options)
+
+        mode = self.config_entry.options.get(CONF_ROOM_OUTLINE_MODES, {}).get(
+            self._choice.rotation_key, DEFAULT_ROOM_OUTLINE_MODE
+        )
+        return self.async_show_form(
+            step_id="outline",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_ROOM_OUTLINE_MODE, default=mode
+                    ): ROOM_OUTLINE_MODE_SELECTOR
+                }
+            ),
         )
 
     async def async_step_upload(

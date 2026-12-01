@@ -17,9 +17,19 @@
           "map": "Karte"
         }
       },
+      "outline": {
+        "title": "Raumkontur",
+        "data": {
+          "room_outline_mode": "Detailgrad der Kontur"
+        },
+        "data_description": {
+          "room_outline_mode": "Präzise verwendet die vereinfachte architektonische Kontur. Rechteck verwendet je Raum ein einziges umschließendes Rechteck."
+        }
+      },
       "map_menu": {
-        "title": "Eigener Grundriss",
+        "title": "Karteneinstellungen",
         "menu_options": {
+          "outline": "Raumkontur",
           "tune": "Eigenen Grundriss anpassen",
           "upload": "Eigenen Grundriss ersetzen",
           "remove_confirm": "Eigenen Grundriss entfernen"
@@ -72,8 +82,23 @@
       "write_failed": "Der Grundriss konnte nicht gespeichert werden. Prüfe die Home-Assistant-Logs."
     }
   },
+  "selector": {
+    "room_outline_mode": {
+      "options": {
+        "precise": "Präzise",
+        "square": "Rechteck (Begrenzungsrahmen)"
+      }
+    }
+  },
   "entity": {
     "select": {
+      "room_outline_mode": {
+        "name": "Raumkontur",
+        "state": {
+          "precise": "Präzise",
+          "square": "Rechteck"
+        }
+      },
       "rotation": {
         "name": "Kartenrotation",
         "state": {

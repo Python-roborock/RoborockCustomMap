@@ -16,11 +16,15 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import (
+    CONF_ROOM_OUTLINE_MODES,
     DEFAULT_MAP_ROTATION,
+    DEFAULT_ROOM_OUTLINE_MODE,
     MAP_ROTATION_OPTIONS,
+    ROOM_OUTLINE_MODE_OPTIONS,
     map_key,
     set_map_rotation,
     signal_map_refresh,
+    signal_set_room_outline_mode,
     signal_set_rotation,
 )
 
@@ -52,14 +56,26 @@ async def async_setup_entry(
                 if key in added:
                     continue
                 added.add(key)
-                entities.append(
-                    RoborockMapRotationSelect(
-                        config_entry=config_entry,
-                        unique_id=f"{coord.duid_slug}_map_rotation_{map_info.map_flag}",
-                        coordinator=coord,
-                        map_flag=map_info.map_flag,
-                        map_name=map_info.name,
-                    )
+                entities.extend(
+                    [
+                        RoborockMapRotationSelect(
+                            config_entry=config_entry,
+                            unique_id=f"{coord.duid_slug}_map_rotation_{map_info.map_flag}",
+                            coordinator=coord,
+                            map_flag=map_info.map_flag,
+                            map_name=map_info.name,
+                        ),
+                        RoborockMapOutlineSelect(
+                            config_entry=config_entry,
+                            unique_id=(
+                                f"{coord.duid_slug}_room_outline_mode_"
+                                f"{map_info.map_flag}"
+                            ),
+                            coordinator=coord,
+                            map_flag=map_info.map_flag,
+                            map_name=map_info.name,
+                        ),
+                    ]
                 )
         if entities:
             async_add_entities(entities)
@@ -151,3 +167,68 @@ class RoborockMapRotationSelect(RoborockCoordinatedEntityV1, RestoreEntity, Sele
         )
 
         self.async_write_ha_state()
+
+
+class RoborockMapOutlineSelect(
+    RoborockCoordinatedEntityV1, SelectEntity
+):
+    """Select entity to control generated room outline detail."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_translation_key = "room_outline_mode"
+
+    def __init__(
+        self,
+        config_entry: ConfigEntry,
+        unique_id: str,
+        coordinator: RoborockDataUpdateCoordinator,
+        map_flag: int,
+        map_name: str,
+    ) -> None:
+        """Initialize the room outline select."""
+        RoborockCoordinatedEntityV1.__init__(self, unique_id, coordinator)
+
+        self.config_entry = config_entry
+        self.map_flag = map_flag
+        self.rotation_key = map_key(coordinator.duid_slug, map_flag)
+        self._attr_name = f"{map_name or f'Map {map_flag}'} room outline"
+        self._attr_options = list(ROOM_OUTLINE_MODE_OPTIONS)
+        self._attr_current_option = self.config_entry.options.get(
+            CONF_ROOM_OUTLINE_MODES, {}
+        ).get(self.rotation_key, DEFAULT_ROOM_OUTLINE_MODE)
+
+    async def async_added_to_hass(self) -> None:
+        """Connect the select to options-flow updates."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                signal_set_room_outline_mode(
+                    self.config_entry.entry_id, self.rotation_key
+                ),
+                self._apply_mode,
+            )
+        )
+
+    async def async_select_option(self, option: str) -> None:
+        """Persist the selected room outline mode."""
+        if option not in self._attr_options:
+            return
+
+        self._attr_current_option = option
+        options = dict(self.config_entry.options)
+        modes = dict(options.get(CONF_ROOM_OUTLINE_MODES, {}))
+        modes[self.rotation_key] = option
+        options[CONF_ROOM_OUTLINE_MODES] = modes
+        self.hass.config_entries.async_update_entry(
+            self.config_entry, options=options
+        )
+        self.async_write_ha_state()
+
+    @callback
+    def _apply_mode(self, option: str) -> None:
+        """Reflect a change made from the options flow."""
+        if option in self._attr_options:
+            self._attr_current_option = option
+            self.async_write_ha_state()
