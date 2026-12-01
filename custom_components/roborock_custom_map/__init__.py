@@ -13,7 +13,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .const import (
     CONF_BG_OVERRIDES,
     CONF_MAP_ROTATION,
+    CONF_ROOM_OUTLINE_MODES,
     DATA_LAST_BG_OVERRIDES,
+    DATA_LAST_ROOM_OUTLINE_MODES,
     DATA_PREVIEW_SESSIONS,
     DOMAIN,
     signal_map_refresh,
@@ -53,6 +55,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     data.setdefault(CONF_MAP_ROTATION, {})
     data.setdefault(DATA_PREVIEW_SESSIONS, {})
     data[DATA_LAST_BG_OVERRIDES] = _overrides_snapshot(entry)
+    data[DATA_LAST_ROOM_OUTLINE_MODES] = dict(
+        entry.options.get(CONF_ROOM_OUTLINE_MODES, {})
+    )
 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
@@ -75,6 +80,20 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
         changed = {
             key for key in old.keys() | new.keys() if old.get(key) != new.get(key)
         }
+
+    old_modes = data.get(DATA_LAST_ROOM_OUTLINE_MODES) if data is not None else None
+    new_modes = entry.options.get(CONF_ROOM_OUTLINE_MODES, {})
+    if data is not None:
+        data[DATA_LAST_ROOM_OUTLINE_MODES] = dict(new_modes)
+    if old_modes is None:
+        changed.update(new_modes)
+    else:
+        changed.update(
+            key
+            for key in old_modes.keys() | new_modes.keys()
+            if old_modes.get(key) != new_modes.get(key)
+        )
+
     for key in changed:
         async_dispatcher_send(hass, signal_map_refresh(entry.entry_id, key))
 

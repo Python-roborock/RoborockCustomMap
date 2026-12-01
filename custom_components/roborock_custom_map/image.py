@@ -34,7 +34,9 @@ from .const import (
     CONF_BG_OVERRIDES,
     CONF_FILE,
     CONF_FILE_HASH,
+    CONF_ROOM_OUTLINE_MODES,
     DEFAULT_MAP_ROTATION,
+    DEFAULT_ROOM_OUTLINE_MODE,
     MAP_ROTATION_OPTIONS,
     get_map_rotation,
     map_key,
@@ -43,6 +45,7 @@ from .const import (
     signal_map_refresh,
 )
 from .preview import PreviewSession, async_get_session
+from .room_geometry import room_geometry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -144,6 +147,7 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
         self._raw_image_size: tuple[int, int] | None = None
         self._overlay_cache: tuple[bytes, Image.Image] | None = None
         self._mask_cache: tuple[bytes, Image.Image] | None = None
+        self._room_geometry_cache: tuple[bytes, str, dict[int, dict]] | None = None
         self._layers_generation = 0
         self._bg_cache: tuple[tuple[str, str], bytes] | None = None
         self._composite_cache: tuple[tuple, bytes] | None = None
@@ -428,10 +432,31 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
         if map_data is None:
             return {}
 
-        if map_data.rooms is not None:
-            for room in map_data.rooms.values():
+        rooms = map_data.rooms
+        if rooms is not None:
+            raw = map_content.raw_api_response
+            geometry = {}
+            mode = self.config_entry.options.get(CONF_ROOM_OUTLINE_MODES, {}).get(
+                self.rotation_key, DEFAULT_ROOM_OUTLINE_MODE
+            )
+            if raw is not None:
+                if (
+                    self._room_geometry_cache is None
+                    or self._room_geometry_cache[0] != raw
+                    or self._room_geometry_cache[1] != mode
+                ):
+                    self._room_geometry_cache = (raw, mode, room_geometry(raw, mode))
+                geometry = self._room_geometry_cache[2]
+
+            room_attributes = {}
+            for room_number, room in rooms.items():
                 name = self._home_trait._rooms_trait.room_map.get(room.number)
                 room.name = name.name if name else "Unknown"
+                room_attributes[room_number] = {
+                    **room.as_dict(),
+                    **geometry.get(room_number, {}),
+                }
+            rooms = room_attributes
 
         calibration = map_data.calibration()
 
@@ -477,6 +502,6 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
 
         return {
             "calibration_points": calibration,
-            "rooms": map_data.rooms,
+            "rooms": rooms,
             "zones": map_data.zones,
         }

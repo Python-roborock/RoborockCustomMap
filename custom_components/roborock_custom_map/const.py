@@ -13,7 +13,18 @@ CONF_MAP_ROTATION = "map_rotation"
 DEFAULT_MAP_ROTATION = 0
 MAP_ROTATION_OPTIONS = (0, 90, 180, 270)
 
+CONF_ROOM_OUTLINE_MODE = "room_outline_mode"
+CONF_ROOM_OUTLINE_MODES = "room_outline_modes"
+ROOM_OUTLINE_MODE_PRECISE = "precise"
+ROOM_OUTLINE_MODE_SQUARE = "square"
+DEFAULT_ROOM_OUTLINE_MODE = ROOM_OUTLINE_MODE_PRECISE
+ROOM_OUTLINE_MODE_OPTIONS = (
+    ROOM_OUTLINE_MODE_PRECISE,
+    ROOM_OUTLINE_MODE_SQUARE,
+)
+
 SIGNAL_MAP_REFRESH = "roborock_custom_map_refresh"
+SIGNAL_SET_ROOM_OUTLINE_MODE = "roborock_custom_map_set_room_outline_mode"
 
 CONF_BG_OVERRIDES = "bg_overrides"
 CONF_FILE = "file"
@@ -29,6 +40,7 @@ CONF_ANCHOR_VY = "anchor_vy"
 
 DATA_PREVIEW_SESSIONS = "preview_sessions"
 DATA_LAST_BG_OVERRIDES = "last_bg_overrides"
+DATA_LAST_ROOM_OUTLINE_MODES = "last_room_outline_modes"
 
 PREVIEW_WS_TYPE = f"{DOMAIN}/start_preview"
 
@@ -66,6 +78,11 @@ def map_unique_id(duid_slug: str, map_flag: int, map_name: str | None) -> str:
 def signal_map_refresh(entry_id: str, key: str) -> str:
     """Dispatcher signal telling one map's image entity to re-render."""
     return f"{SIGNAL_MAP_REFRESH}_{entry_id}_{key}"
+
+
+def signal_set_room_outline_mode(entry_id: str, key: str) -> str:
+    """Dispatcher signal updating a map's outline select entity."""
+    return f"{SIGNAL_SET_ROOM_OUTLINE_MODE}_{entry_id}_{key}"
 
 
 def get_map_rotation(hass: HomeAssistant, entry_id: str, key: str) -> int:
