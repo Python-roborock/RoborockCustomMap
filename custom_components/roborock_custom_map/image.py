@@ -479,4 +479,7 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
             "calibration_points": calibration,
             "rooms": map_data.rooms,
             "zones": map_data.zones,
+            # Native map coordinates (x, y, a), like rooms/zones: lets cards track
+            # the robot without another map fetch.
+            "vacuum_position": map_data.vacuum_position,
         }
