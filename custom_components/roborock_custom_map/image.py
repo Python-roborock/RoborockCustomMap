@@ -157,6 +157,11 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
         return self.map_flag == self.coordinator.properties_api.maps.current_map
 
     @property
+    def available(self) -> bool:
+        """Return True while cached map content is present, even if the vacuum is offline."""
+        return self._map_content is not None
+
+    @property
     def _map_content(self) -> MapContent | None:
         if self._home_trait.home_map_content and (
             map_content := self._home_trait.home_map_content.get(self.map_flag)
@@ -167,6 +172,10 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
     async def async_added_to_hass(self) -> None:
         """When entity is added to hass load any previously cached maps from disk."""
         await super().async_added_to_hass()
+
+        if (map_content := self._map_content) is not None:
+            self.cached_map = map_content.image_content
+            self._raw_image_size = _png_dimensions(self.cached_map)
 
         self._attr_image_last_updated = self.coordinator.last_home_update
 
@@ -188,10 +197,9 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
 
     def _handle_coordinator_update(self) -> None:
         """Handle coordinator update."""
-        if (map_content := self._map_content) is None:
-            return
-
-        if self.cached_map != map_content.image_content:
+        if (map_content := self._map_content) is not None and (
+            self.cached_map != map_content.image_content
+        ):
             self.cached_map = map_content.image_content
             self._raw_image_size = _png_dimensions(self.cached_map)
             self._attr_image_last_updated = self.coordinator.last_home_update
