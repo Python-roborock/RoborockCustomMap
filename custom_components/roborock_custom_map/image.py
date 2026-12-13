@@ -40,6 +40,7 @@ from .const import (
     map_key,
     map_unique_id,
     override_scales,
+    signal_coordinator_added,
     signal_map_refresh,
 )
 from .preview import PreviewSession, async_get_session
@@ -105,10 +106,24 @@ async def async_setup_entry(
         if entities:
             async_add_entities(entities)
 
-    _async_add_new_maps()
+    tracked: set[str] = set()
+
+    @callback
+    def _async_track(coord: RoborockDataUpdateCoordinator) -> None:
+        if coord.duid in tracked:
+            return
+        tracked.add(coord.duid)
+        config_entry.async_on_unload(coord.async_add_listener(_async_add_new_maps))
+        _async_add_new_maps()
 
     for coord in config_entry.runtime_data:
-        config_entry.async_on_unload(coord.async_add_listener(_async_add_new_maps))
+        _async_track(coord)
+
+    config_entry.async_on_unload(
+        async_dispatcher_connect(
+            hass, signal_coordinator_added(config_entry.entry_id), _async_track
+        )
+    )
 
 
 class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
