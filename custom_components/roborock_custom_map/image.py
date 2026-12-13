@@ -135,6 +135,7 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
         self.map_flag = map_flag
         self.rotation_key = map_key(coordinator.duid_slug, map_flag)
         self._home_trait = home_trait
+        self._map_coordinator = getattr(coordinator, "map_coordinator", None)
 
         if not map_name:
             map_name = f"Map {map_flag}"
@@ -164,11 +165,22 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
             return map_content
         return None
 
+    @property
+    def _last_home_update(self) -> datetime | None:
+        if self._map_coordinator is not None:
+            return self._map_coordinator.data
+        return self.coordinator.last_home_update
+
     async def async_added_to_hass(self) -> None:
         """When entity is added to hass load any previously cached maps from disk."""
         await super().async_added_to_hass()
 
-        self._attr_image_last_updated = self.coordinator.last_home_update
+        self._attr_image_last_updated = self._last_home_update
+
+        if self._map_coordinator is not None:
+            self.async_on_remove(
+                self._map_coordinator.async_add_listener(self._handle_map_update)
+            )
 
         self.async_on_remove(
             async_dispatcher_connect(
@@ -186,16 +198,24 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
         self._attr_image_last_updated = dt_util.utcnow()
         self.async_write_ha_state()
 
-    def _handle_coordinator_update(self) -> None:
-        """Handle coordinator update."""
+    @callback
+    def _handle_map_update(self) -> None:
+        """Handle map update."""
         if (map_content := self._map_content) is None:
             return
 
         if self.cached_map != map_content.image_content:
             self.cached_map = map_content.image_content
             self._raw_image_size = _png_dimensions(self.cached_map)
-            self._attr_image_last_updated = self.coordinator.last_home_update
+            self._attr_image_last_updated = self._last_home_update
 
+        self.async_write_ha_state()
+
+    def _handle_coordinator_update(self) -> None:
+        """Handle coordinator update."""
+        if self._map_coordinator is None:
+            self._handle_map_update()
+            return
         super()._handle_coordinator_update()
 
     def _rotate_image(self, raw: bytes, rotation: int) -> bytes:
