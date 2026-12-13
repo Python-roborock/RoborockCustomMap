@@ -14,6 +14,7 @@ DEFAULT_MAP_ROTATION = 0
 MAP_ROTATION_OPTIONS = (0, 90, 180, 270)
 
 SIGNAL_MAP_REFRESH = "roborock_custom_map_refresh"
+SIGNAL_COORDINATOR_ADDED = "roborock_custom_map_coordinator_added"
 
 CONF_BG_OVERRIDES = "bg_overrides"
 CONF_FILE = "file"
@@ -61,6 +62,11 @@ def map_key(duid_slug: str, map_flag: int) -> str:
 def map_unique_id(duid_slug: str, map_flag: int, map_name: str | None) -> str:
     """Unique id of a map's image entity (must stay stable across releases)."""
     return f"{duid_slug}_custom_map_{map_name or f'Map {map_flag}'}"
+
+
+def signal_coordinator_added(entry_id: str) -> str:
+    """Dispatcher signal announcing a Roborock device that was set up late."""
+    return f"{SIGNAL_COORDINATOR_ADDED}_{entry_id}"
 
 
 def signal_map_refresh(entry_id: str, key: str) -> str:

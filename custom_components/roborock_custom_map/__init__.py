@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import shutil
 
+from homeassistant.components.roborock.coordinator import RoborockDataUpdateCoordinator
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 
 from .const import (
     CONF_BG_OVERRIDES,
@@ -16,6 +20,7 @@ from .const import (
     DATA_LAST_BG_OVERRIDES,
     DATA_PREVIEW_SESSIONS,
     DOMAIN,
+    signal_coordinator_added,
     signal_map_refresh,
 )
 from .map_render import clear_scaled_backgrounds, override_dir
@@ -39,12 +44,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def unload_this_entry() -> None:
         hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
 
+    @callback
+    def coordinator_added(coordinator: object) -> None:
+        if (
+            not isinstance(coordinator, RoborockDataUpdateCoordinator)
+            or coordinator in entry.runtime_data
+        ):
+            return
+        entry.runtime_data.append(coordinator)
+        async_dispatcher_send(
+            hass, signal_coordinator_added(entry.entry_id), coordinator
+        )
+
+    loaded = False
     for r_entry in roborock_entries:
         if r_entry.state == ConfigEntryState.LOADED:
+            loaded = True
             coordinators.extend(r_entry.runtime_data.v1)
             r_entry.async_on_unload(unload_this_entry)
+            # Roborock sets up its devices in the background, so some of them
+            # only show up after its config entry is already loaded.
+            entry.async_on_unload(
+                async_dispatcher_connect(
+                    hass,
+                    f"roborock_coordinator_added_{r_entry.entry_id}",
+                    coordinator_added,
+                )
+            )
 
-    if not coordinators:
+    if not loaded:
         raise ConfigEntryNotReady("No Roborock entries loaded. Cannot start.")
 
     entry.runtime_data = coordinators
