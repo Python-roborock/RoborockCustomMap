@@ -13,6 +13,11 @@ CONF_MAP_ROTATION = "map_rotation"
 DEFAULT_MAP_ROTATION = 0
 MAP_ROTATION_OPTIONS = (0, 90, 180, 270)
 
+CONF_TRIM_BORDER = "trim_border"
+DEFAULT_TRIM_BORDER = False
+# Border (in px) kept around the map content when trimming empty background.
+TRIM_PADDING = 12
+
 SIGNAL_MAP_REFRESH = "roborock_custom_map_refresh"
 
 CONF_BG_OVERRIDES = "bg_overrides"
@@ -83,6 +88,23 @@ def set_map_rotation(hass: HomeAssistant, entry_id: str, key: str, rotation: int
     hass.data.setdefault(DOMAIN, {}).setdefault(entry_id, {}).setdefault(
         CONF_MAP_ROTATION, {}
     )[key] = rotation
+
+
+def get_map_trim(hass: HomeAssistant, entry_id: str, key: str) -> bool:
+    """Return whether the empty border of one map is trimmed."""
+    return (
+        hass.data.get(DOMAIN, {})
+        .get(entry_id, {})
+        .get(CONF_TRIM_BORDER, {})
+        .get(key, DEFAULT_TRIM_BORDER)
+    )
+
+
+def set_map_trim(hass: HomeAssistant, entry_id: str, key: str, trim: bool) -> None:
+    """Store whether one map's empty border is trimmed."""
+    hass.data.setdefault(DOMAIN, {}).setdefault(entry_id, {}).setdefault(
+        CONF_TRIM_BORDER, {}
+    )[key] = trim
 
 
 SIGNAL_SET_ROTATION = "roborock_custom_map_set_rotation"

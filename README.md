@@ -49,6 +49,17 @@ You can now override a Stock Floor Plan with your own Custom Floor Plan
 
 Reopen `Configure` **at any time** to Adjust, Replace, or Remove the Custom Floor Plan.
 
+### Trim empty border
+
+The map image the vacuum provides is a fixed canvas, and the mapped area often fills only part of it. Every map gets a
+`Trim border` switch (a configuration entity, off by default) next to its `rotation` select. When turned on, the empty
+background around the map is cropped away (keeping a small margin), so the map card can show the map larger.
+
+- The background is every pixel with the same colour as the top-left pixel of the image.
+- Trimming happens before rotation, and the calibration points are shifted accordingly, so
+  `calibration_source: camera: true` keeps working.
+- It applies to the stock map. A Custom Floor Plan is rendered on its own canvas and is not trimmed.
+
 ### Installation
 
 ### Installing via HACS

@@ -32,6 +32,7 @@ from .const import (
     MAX_SCALED_DIMENSION,
     MAX_SCALED_PIXELS,
     MAX_UPLOAD_BYTES,
+    TRIM_PADDING,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -188,6 +189,34 @@ class MapTransform:
             (px / dims.scale + dims.left) * 50,
             (dims.top + dims.height - 1 - py / dims.scale) * 50,
         )
+
+
+def content_bbox(
+    raw: bytes, padding: int = TRIM_PADDING
+) -> tuple[int, int, int, int] | None:
+    """Bounding box (left, top, right, bottom) of the map content, padded.
+
+    Every pixel equal to the top-left pixel (alpha included) is background.
+    Returns None when there is nothing to trim or the image can't be read.
+    """
+    try:
+        img = Image.open(io.BytesIO(raw)).convert("RGBA")
+    except (OSError, ValueError):
+        return None
+    width, height = img.size
+    diff = ImageChops.difference(img, Image.new("RGBA", img.size, img.getpixel((0, 0))))
+    # getbbox() on RGBA only looks at alpha, so merge all four bands into one.
+    r, g, b, a = diff.split()
+    bbox = ImageChops.lighter(ImageChops.lighter(r, g), ImageChops.lighter(b, a)).getbbox()
+    if bbox is None:
+        return None
+    box = (
+        max(bbox[0] - padding, 0),
+        max(bbox[1] - padding, 0),
+        min(bbox[2] + padding, width),
+        min(bbox[3] + padding, height),
+    )
+    return None if box == (0, 0, width, height) else box
 
 
 def rotate_point(

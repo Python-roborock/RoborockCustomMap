@@ -83,6 +83,11 @@
           "270": "270° drehen"
         }
       }
+    },
+    "switch": {
+      "trim_border": {
+        "name": "Kartenrand zuschneiden"
+      }
     }
   }
 }

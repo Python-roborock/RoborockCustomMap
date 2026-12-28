@@ -83,6 +83,11 @@
           "270": "270°"
         }
       }
+    },
+    "switch": {
+      "trim_border": {
+        "name": "Trim map border"
+      }
     }
   }
 }

@@ -13,6 +13,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .const import (
     CONF_BG_OVERRIDES,
     CONF_MAP_ROTATION,
+    CONF_TRIM_BORDER,
     DATA_LAST_BG_OVERRIDES,
     DATA_PREVIEW_SESSIONS,
     DOMAIN,
@@ -20,7 +21,7 @@ from .const import (
 )
 from .map_render import clear_scaled_backgrounds, override_dir
 
-PLATFORMS = [Platform.IMAGE, Platform.SELECT]
+PLATFORMS = [Platform.IMAGE, Platform.SELECT, Platform.SWITCH]
 
 
 def _overrides_snapshot(entry: ConfigEntry) -> dict[str, dict]:
@@ -51,6 +52,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     data = hass.data.setdefault(DOMAIN, {}).setdefault(entry.entry_id, {})
     data.setdefault(CONF_MAP_ROTATION, {})
+    data.setdefault(CONF_TRIM_BORDER, {})
     data.setdefault(DATA_PREVIEW_SESSIONS, {})
     data[DATA_LAST_BG_OVERRIDES] = _overrides_snapshot(entry)
 
