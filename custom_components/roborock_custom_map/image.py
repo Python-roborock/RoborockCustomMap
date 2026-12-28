@@ -37,6 +37,7 @@ from .const import (
     DEFAULT_MAP_ROTATION,
     MAP_ROTATION_OPTIONS,
     get_map_rotation,
+    get_map_trim,
     map_key,
     map_unique_id,
     override_scales,
@@ -147,6 +148,7 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
         self._layers_generation = 0
         self._bg_cache: tuple[tuple[str, str], bytes] | None = None
         self._composite_cache: tuple[tuple, bytes] | None = None
+        self._crop_cache: tuple[bytes, tuple[int, int, int, int] | None] | None = None
         self._override_render_ok: bool | None = None
 
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -184,7 +186,46 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
     def _async_handle_refresh(self) -> None:
         """Refresh signal; bump last_updated to bust the image cache."""
         self._attr_image_last_updated = dt_util.utcnow()
-        self.async_write_ha_state()
+        self._async_publish()
+
+    def _trim_enabled(self) -> bool:
+        """Return whether the empty border around the map is trimmed."""
+        return get_map_trim(self.hass, self.config_entry.entry_id, self.rotation_key)
+
+    def _crop_pending(self) -> bool:
+        """Return whether trimming is on but the box of the current map is unknown."""
+        if (map_content := self._map_content) is None or not self._trim_enabled():
+            return False
+        return self._crop_cache is None or self._crop_cache[0] != map_content.image_content
+
+    def _cached_crop_box(self, raw: bytes) -> tuple[int, int, int, int] | None:
+        """Return the trim box of `raw` if trimming is on and it has been computed."""
+        if not self._trim_enabled() or self._crop_cache is None:
+            return None
+        return self._crop_cache[1] if self._crop_cache[0] == raw else None
+
+    async def _async_get_crop_box(self, raw: bytes) -> tuple[int, int, int, int] | None:
+        """Return the trim box of `raw`, computing it once per raw map image."""
+        if not self._trim_enabled():
+            return None
+        if self._crop_cache is None or self._crop_cache[0] != raw:
+            box = await self.hass.async_add_executor_job(map_render.content_bbox, raw)
+            self._crop_cache = (raw, box)
+        return self._crop_cache[1]
+
+    @callback
+    def _async_publish(self) -> None:
+        """Write the state, once the trim box (needed by the attributes) is known."""
+        if self._crop_pending():
+            self.hass.async_create_task(self._async_publish_with_crop())
+            return
+        super()._handle_coordinator_update()
+
+    async def _async_publish_with_crop(self) -> None:
+        """Compute the trim box off the event loop, then write the state."""
+        if (map_content := self._map_content) is not None:
+            await self._async_get_crop_box(map_content.image_content)
+        super()._handle_coordinator_update()
 
     def _handle_coordinator_update(self) -> None:
         """Handle coordinator update."""
@@ -196,12 +237,17 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
             self._raw_image_size = _png_dimensions(self.cached_map)
             self._attr_image_last_updated = self.coordinator.last_home_update
 
-        super()._handle_coordinator_update()
+        self._async_publish()
 
-    def _rotate_image(self, raw: bytes, rotation: int) -> bytes:
-        """Rotate image in executor thread."""
+    def _process_image(
+        self, raw: bytes, box: tuple[int, int, int, int] | None, rotation: int
+    ) -> bytes:
+        """Crop, then rotate the image in executor thread."""
         img = Image.open(io.BytesIO(raw))
-        img = img.rotate(rotation, expand=True)
+        if box is not None:
+            img = img.crop(box)
+        if rotation != DEFAULT_MAP_ROTATION:
+            img = img.rotate(rotation, expand=True)
 
         out = io.BytesIO()
         img.save(out, format="PNG")
@@ -404,16 +450,17 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
             return composite
 
         base = map_content.image_content
-        if rotation == DEFAULT_MAP_ROTATION:
+        box = await self._async_get_crop_box(base)
+        if rotation == DEFAULT_MAP_ROTATION and box is None:
             return base
 
         try:
             return await self.hass.async_add_executor_job(
-                self._rotate_image, base, rotation
+                self._process_image, base, box, rotation
             )
         except (OSError, UnidentifiedImageError) as err:
             _LOGGER.debug(
-                "Failed to rotate Roborock map image: %s, returning original image",
+                "Failed to crop/rotate Roborock map image: %s, returning original image",
                 err,
             )
             return base
@@ -447,11 +494,19 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
             w, h = transform.base_size
             ox0, oy0 = map_render.canvas_origin(*topleft)
             shift_x, shift_y = -ox0, -oy0
-        elif rotation != DEFAULT_MAP_ROTATION and self._raw_image_size is not None:
-            w, h = self._raw_image_size
-            shift_x = shift_y = 0
+            crop_x = crop_y = 0
         else:
-            w = h = None
+            shift_x = shift_y = 0
+            crop_x = crop_y = 0
+            if box := self._cached_crop_box(map_content.image_content):
+                # Trimming happens before rotation: shift by the crop offset and
+                # rotate within the cropped size.
+                crop_x, crop_y = box[0], box[1]
+                w, h = box[2] - box[0], box[3] - box[1]
+            elif rotation != DEFAULT_MAP_ROTATION and self._raw_image_size is not None:
+                w, h = self._raw_image_size
+            else:
+                w = h = None
 
         if calibration is not None and w is not None:
             adjusted_calibration = []
@@ -464,7 +519,9 @@ class RoborockMap(RoborockCoordinatedEntityV1, ImageEntity):
                     adjusted_calibration.append(pt)
                     continue
 
-                nx, ny = map_render.rotate_point(float(x), float(y), w, h, rotation)
+                nx, ny = map_render.rotate_point(
+                    float(x) - crop_x, float(y) - crop_y, w, h, rotation
+                )
 
                 new_pt = dict(pt)
                 new_map = dict(mp)
